@@ -1,4 +1,4 @@
-"""UDM to CSP V3: opt-in, local, field-level shortcut transfer."""
+"""UDM to CSP V3.2: opt-in, local, field-level shortcut transfer."""
 import collections
 import contextlib
 import datetime
@@ -58,7 +58,7 @@ def layout(c):
     cols = {x[1].lower():x[1] for x in c.execute('PRAGMA table_info("Node")')}
     keys = [cols[k] for k in ('nodeshortcut','nodeshortcutkey','shortcutkey','shortcut') if k in cols]
     if len(keys)!=1 or not {'nodename','nodevariantid'} <= cols.keys():
-        raise ValueError("无法确认独立的笔刷快捷键字段。已停止，未复制任何配置。")
+        raise ValueError("无法确认独立的工具快捷键字段。已停止，未复制任何配置。")
     if not c.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND lower(name)='node' AND upper(sql) NOT LIKE '%VIRTUAL TABLE%'").fetchone():
         raise ValueError('无法验证工具表。')
     if c.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND lower(tbl_name)='node'").fetchone():
@@ -220,7 +220,7 @@ def main(source,target,undo=False,mode=None):
         saved=session/'keys.json'
         saved.write_text(json.dumps(dict(field=field,rows=data),ensure_ascii=False),encoding='utf-8')
         print('按键快照',saved)
-        print('只保存名称、标识和按键。重置会删除新增笔刷，先另行导出 .sut。无法保证恢复所有键。')
+        print('只保存名称、标识和按键。重置工具会清除自定义工具。无法保证恢复所有键。')
         return
     if mode=='--reload':
         files=sorted(base.glob('*/keys.json'),reverse=True)
@@ -272,7 +272,7 @@ def main(source,target,undo=False,mode=None):
         for name,why in skips:
             print('跳过',name,why)
     if not items:
-        print('无可应用项。缺失、重名、不同语言、按键冲突或未知格式请手动核对。')
+        print('无可应用项。缺失、重名、按键冲突或未知格式请手动核对。')
         return
     print('实验功能。请核对工具名称、共用按键及菜单冲突。只写入所选工具的按键。')
     chosen=select(items,details)

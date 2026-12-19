@@ -1,7 +1,7 @@
 import unittest, sqlite3, tempfile, contextlib, json
 from pathlib import Path
 from unittest.mock import patch
-import brush_keys as k
+import tool_keys as k
 
 class Tests(unittest.TestCase):
     def setUp(self):

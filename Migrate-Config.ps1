@@ -1,16 +1,15 @@
 ﻿# Windows PowerShell 5.1; save/close both apps before use.
-param([switch]$Restore, [switch]$BrushRestore, [switch]$KeysOnly, [switch]$UndoKeys, [switch]$InspectKeys, [switch]$BrushFiles, [switch]$SaveKeys, [switch]$ReloadKeys)
+param([switch]$Restore, [switch]$KeysOnly, [switch]$UndoKeys, [switch]$InspectKeys, [switch]$SaveKeys, [switch]$ReloadKeys)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
-$basic = @('Shortcut','WorkSpace','Action','ToolBar','QuickMenu','ColorSet','BrushSize','ColorBlend','ColorGuide')
-$legacyBrush = @('Tool','BrushPreset')
-$advanced = @('Preference')
-$allowed = $basic + $legacyBrush + $advanced
+$basic = @('Shortcut','WorkSpace','Action','ToolBar','QuickMenu','ColorSet','ColorBlend','ColorGuide')
+$allowed = $basic + @('Preference')
+$detect = $allowed + @('Tool')
 $labels = @{
     Shortcut='快捷键、修饰键'; WorkSpace='已保存的工作区'; Action='自动动作'
     ToolBar='命令栏 / 快速访问'; QuickMenu='快捷菜单'; ColorSet='色板'
-    BrushSize='笔刷尺寸列表'; ColorBlend='颜色混合'; ColorGuide='颜色参考'
-    Tool='工具、子工具及笔刷配置'; BrushPreset='笔刷预设'; Preference='环境设置'
+    ColorBlend='颜色混合'; ColorGuide='颜色参考'
+    Preference='环境设置'
 }
 
 function Assert-AppsClosed {
@@ -64,7 +63,7 @@ function Find-AppRoots {
     foreach ($parent in $parents) {
         foreach ($dir in @(Get-ChildItem -LiteralPath $parent -Directory -Force -ErrorAction SilentlyContinue)) {
             if ($dir.Name -match $appPattern) {
-                $presentCategories = @($allowed | Where-Object {
+                $presentCategories = @($detect | Where-Object {
                     Test-Path -LiteralPath (Join-Path $dir.FullName $_) -PathType Container
                 })
                 if ($presentCategories.Count -gt 0) { Add-ExistingDir $result $dir.FullName }
@@ -80,10 +79,10 @@ function Resolve-AppRoot {
     $p = [Environment]::ExpandEnvironmentVariables($Raw.Trim().Trim('"'))
     if (-not (Test-Path -LiteralPath $p -PathType Container)) { return $null }
     $dir = Get-Item -LiteralPath $p -Force
-    if ($allowed -contains $dir.Name) { $dir = $dir.Parent }
+    if ($detect -contains $dir.Name) { $dir = $dir.Parent }
     $pattern = if ($Kind -eq 'UDM') {'^UDMPaintVer'} else {'^CLIPStudioPaintVer'}
     if ($dir.Name -notmatch $pattern) { return $null }
-    foreach ($name in $allowed) {
+    foreach ($name in $detect) {
         if (Test-Path -LiteralPath (Join-Path $dir.FullName $name) -PathType Container) {
             return $dir.FullName.TrimEnd('\')
         }
@@ -176,6 +175,7 @@ function Apply-Transaction {
     $originals=Join-Path $Backup 'original'
     Make-Dir $originals
     foreach ($name in $Names) {
+        if ($name -notin $allowed) { throw "禁止替换目录 $name" }
         $current=Join-Path $Target $name
         if ((Test-Path -LiteralPath $current) -and -not (Test-Path -LiteralPath $current -PathType Container)) {
             throw "意外的同名文件：$current"
@@ -261,25 +261,20 @@ function Select-Backup {
 }
 
 try {
-    Write-Host '=== 优动漫与 CLIP STUDIO PAINT 配置迁移 V3.1 ===' -ForegroundColor Cyan
-    if ($UndoKeys -or $InspectKeys -or $SaveKeys -or $ReloadKeys -or $BrushFiles) { $KeysOnly=$true }
-    if ($BrushRestore) { $Restore=$true }
+    Write-Host '=== 优动漫与 CLIP STUDIO PAINT 配置迁移 V3.2 ===' -ForegroundColor Cyan
+    if ($UndoKeys -or $InspectKeys -or $SaveKeys -or $ReloadKeys) { $KeysOnly=$true }
     if (!$Restore -and !$KeysOnly) {
-        Write-Host '1 仅迁移已有笔刷的快捷键（需要 Python 3.10+，不会导入笔刷）'
-        Write-Host '2 迁移工作区、自动动作、工具栏和色板（可选全部快捷键）'
-        Write-Host '3 从 V2 备份恢复工具和笔刷（会替换现有工具）'
-        Write-Host '4 整理 .sut，跳过 CSP 同名笔刷和批内重复项'
-        Write-Host '5 备份当前 CSP 工具按键，供工具重置前使用'
-        Write-Host '6 从按键备份恢复到现有工具'
-        Write-Host '选项 1、4、5、6 需要 Python 3.10+'
-        $choice=Read-Host '请选择 1 / 2 / 3 / 4 / 5 / 6，直接回车退出'
+        Write-Host '1 从优动漫导入现有工具的快捷键'
+        Write-Host '2 迁移工作区、自动动作、工具栏和色板（可选整套通用快捷键）'
+        Write-Host '3 备份当前 CSP 工具快捷键'
+        Write-Host '4 从快照恢复 CSP 工具快捷键'
+        Write-Host '选项 1、3、4 需要 Python 3.10+'
+        $choice=Read-Host '请选择 1 / 2 / 3 / 4，直接回车退出'
         switch ($choice) {
             '1' { $KeysOnly=$true }
             '2' { }
-            '3' { $BrushRestore=$true; $Restore=$true }
-            '4' { $BrushFiles=$true; $KeysOnly=$true }
-            '5' { $SaveKeys=$true; $KeysOnly=$true }
-            '6' { $ReloadKeys=$true; $KeysOnly=$true }
+            '3' { $SaveKeys=$true; $KeysOnly=$true }
+            '4' { $ReloadKeys=$true; $KeysOnly=$true }
             default { exit 0 }
         }
     }
@@ -288,7 +283,6 @@ try {
     if ($UndoKeys) { $src='--undo' }
     elseif ($SaveKeys) { $src='--save' }
     elseif ($ReloadKeys) { $src='--reload' }
-    elseif ($BrushFiles) { $src='--files' }
     elseif (!$Restore) { $src=Choose-AppRoot 'UDM' @(Find-AppRoots 'UDM') }
     $target=Choose-AppRoot 'CSP' @(Find-AppRoots 'CSP')
     $target=Resolve-AppRoot $target 'CSP'
@@ -299,17 +293,13 @@ try {
     }
     if ($KeysOnly) {
         if (!$src -or $src -eq $target) { throw '请核对两端的配置目录。' }
-        $helper=Join-Path $PSScriptRoot 'brush_keys.py'
+        $helper=Join-Path $PSScriptRoot 'tool_keys.py'
         $parameters=@($src,$target)
-        if ($BrushFiles) {
-            $helper=Join-Path $PSScriptRoot 'brush_files.py'
-            $parameters=@($target, [Environment]::GetFolderPath('DesktopDirectory'))
-        }
         if (Get-Command py.exe -ErrorAction SilentlyContinue) {
             & py.exe -3 -X utf8 $helper @parameters
         } elseif (Get-Command python.exe -ErrorAction SilentlyContinue) {
             & python.exe -X utf8 $helper @parameters
-        } else { throw '仅笔刷快捷键模式需要 Python 3.10 或更新版本。' }
+        } else { throw '工具快捷键模式需要 Python 3.10 或更新版本。' }
         exit $LASTEXITCODE
     }
     $parent=[System.IO.Path]::GetDirectoryName($target)
@@ -320,11 +310,14 @@ try {
         $selected=Select-Backup $target
         $names=@()
         $restoreRecords=@($selected.Manifest.Folders)
-        if ($BrushRestore) {
-            $restoreRecords=@($restoreRecords | Where-Object { $_.Name -in $legacyBrush -and $_.HadOriginal -eq $true })
-            if ('Tool' -notin @($restoreRecords | ForEach-Object { $_.Name })) { throw '该备份没有旧 Tool，请选择 V2 扩展或高级模式的备份。' }
-            Write-Host '将替换现有工具和自定义笔刷。请先导出需要保留的 .sut。' -ForegroundColor Yellow
+        $excluded=@('Tool','BrushPreset','BrushSize')
+        foreach ($r in $restoreRecords) {
+            if ($r.Name -isnot [string]) { throw '备份目录名无效。' }
+            if ($excluded -contains $r.Name) {
+                Write-Host "跳过旧版笔刷项目 $($r.Name)"
+            }
         }
+        $restoreRecords=@($restoreRecords | Where-Object { $_.Name -notin $excluded })
         foreach ($r in $restoreRecords) {
             if ($allowed -notcontains $r.Name -or $names -contains $r.Name -or $r.HadOriginal -isnot [bool]) {
                 throw '备份清单无效。'
@@ -334,7 +327,7 @@ try {
                 throw "原始备份缺失：$($r.Name)"
             }
         }
-        if ($names.Count -eq 0) { throw '备份清单为空。' }
+        if ($names.Count -eq 0) { throw '没有可恢复的非笔刷配置。' }
         Write-Host "恢复目标：$target"
         Write-Host ('恢复项目：'+($names -join ', '))
         Write-Host '当前 CSP 的同名配置也会另行备份；迁移前不存在的目录将被移出当前配置。'
@@ -358,8 +351,8 @@ try {
         Write-Host ''
         $requested=@($basic | Where-Object { $_ -ne 'Shortcut' })
         Write-Host '保留 CSP 工具、笔刷、素材和环境设置。'
-        Write-Host '如仅需笔刷按键，请退出并选 1。此处的快捷键选项会整套替换。'
-        if ((Read-Host '是否另外替换全部快捷键和修饰键？仅输入 ALL 启用，默认保留') -eq 'ALL') {
+        Write-Host '如仅需工具按键，请退出并选 1。此处的快捷键选项会整套替换。'
+        if ((Read-Host '是否另外替换通用快捷键和修饰键？仅输入 ALL 启用，默认保留') -eq 'ALL') {
             $requested+='Shortcut'
         }
         $names=@()
@@ -389,7 +382,7 @@ try {
         $backup=Join-Path $parent ('CSP_MigrationBackup_'+$tag)
         Apply-Transaction $target $stage $backup $names 'Migration' $src
         Write-Host "完成。旧 CSP 配置备份：$backup" -ForegroundColor Green
-        Write-Host '切换工作区时取消勾选快捷键设置，可保留现有按键。需要笔刷请再选 4。'
+        Write-Host '切换工作区时取消勾选快捷键设置，可保留现有按键。'
         Write-Host '请启动 CSP 检查功能。若异常，关闭软件后双击 Restore-Backup.cmd。'
     }
     # Only remove our own empty staging directory; no recursive deletion.
