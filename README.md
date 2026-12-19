@@ -1,6 +1,11 @@
 # UDM to CSP
 
-将优动漫 PAINT 的工作区、自动动作和快捷键迁移到 CLIP STUDIO PAINT 的 Windows 工具。支持自动备份与恢复，可选迁移笔刷和环境设置。
+> [!WARNING]
+> **已知问题：模式 2 和 3 导入笔刷时可能丢失材质。即使压感正常，铅笔也可能失去颗粒感。**
+>
+> 建议选择模式 1（标准），保留 CSP 现有笔刷。如需迁移笔刷，请从优动漫导出 `.sut` 文件，再拖入 CSP 的子工具面板。
+
+将优动漫 PAINT 的工作区、自动动作和快捷键迁移到 CLIP STUDIO PAINT 的 Windows 工具。支持自动备份与恢复。
 
 保存工作区并退出两款软件，双击 `Run-Migration.cmd`，确认目录和迁移范围。如需还原，退出软件后运行 `Restore-Backup.cmd`。
 
