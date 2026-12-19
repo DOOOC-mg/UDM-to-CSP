@@ -1,0 +1,7 @@
+__pycache__/
+*.pyc
+*.todb
+*.khc
+*.sut
+CSP_BrushKeys_V3/
+CSP_MigrationBackup_*/
