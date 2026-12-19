@@ -1,5 +1,5 @@
 ﻿# Windows PowerShell 5.1; save/close both apps before use.
-param([switch]$Restore, [switch]$BrushRestore, [switch]$KeysOnly, [switch]$UndoKeys, [switch]$InspectKeys)
+param([switch]$Restore, [switch]$BrushRestore, [switch]$KeysOnly, [switch]$UndoKeys, [switch]$InspectKeys, [switch]$BrushFiles, [switch]$SaveKeys, [switch]$ReloadKeys)
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $basic = @('Shortcut','WorkSpace','Action','ToolBar','QuickMenu','ColorSet','BrushSize','ColorBlend','ColorGuide')
@@ -261,26 +261,34 @@ function Select-Backup {
 }
 
 try {
-    Write-Host '=== 优动漫与 CLIP STUDIO PAINT 配置迁移 V3 ===' -ForegroundColor Cyan
-    if ($UndoKeys -or $InspectKeys) { $KeysOnly=$true }
+    Write-Host '=== 优动漫与 CLIP STUDIO PAINT 配置迁移 V3.1 ===' -ForegroundColor Cyan
+    if ($UndoKeys -or $InspectKeys -or $SaveKeys -or $ReloadKeys -or $BrushFiles) { $KeysOnly=$true }
     if ($BrushRestore) { $Restore=$true }
     if (!$Restore -and !$KeysOnly) {
         Write-Host '1 仅迁移已有笔刷的快捷键（需要 Python 3.10+，不会导入笔刷）'
         Write-Host '2 迁移工作区、自动动作、工具栏和色板（可选全部快捷键）'
         Write-Host '3 从 V2 备份恢复工具和笔刷（会替换现有工具）'
-        Write-Host '4 按文件夹整理已导出的 .sut，打开目录供拖入 CSP'
-        $choice=Read-Host '请选择 1 / 2 / 3 / 4，直接回车退出'
+        Write-Host '4 整理 .sut，跳过 CSP 同名笔刷和批内重复项'
+        Write-Host '5 备份当前 CSP 工具按键，供工具重置前使用'
+        Write-Host '6 从按键备份恢复到现有工具'
+        Write-Host '选项 1、4、5、6 需要 Python 3.10+'
+        $choice=Read-Host '请选择 1 / 2 / 3 / 4 / 5 / 6，直接回车退出'
         switch ($choice) {
             '1' { $KeysOnly=$true }
             '2' { }
             '3' { $BrushRestore=$true; $Restore=$true }
-            '4' { & (Join-Path $PSScriptRoot 'Brush-Files.ps1'); exit 0 }
+            '4' { $BrushFiles=$true; $KeysOnly=$true }
+            '5' { $SaveKeys=$true; $KeysOnly=$true }
+            '6' { $ReloadKeys=$true; $KeysOnly=$true }
             default { exit 0 }
         }
     }
     Assert-AppsClosed
     $src=$null
     if ($UndoKeys) { $src='--undo' }
+    elseif ($SaveKeys) { $src='--save' }
+    elseif ($ReloadKeys) { $src='--reload' }
+    elseif ($BrushFiles) { $src='--files' }
     elseif (!$Restore) { $src=Choose-AppRoot 'UDM' @(Find-AppRoots 'UDM') }
     $target=Choose-AppRoot 'CSP' @(Find-AppRoots 'CSP')
     $target=Resolve-AppRoot $target 'CSP'
@@ -292,10 +300,15 @@ try {
     if ($KeysOnly) {
         if (!$src -or $src -eq $target) { throw '请核对两端的配置目录。' }
         $helper=Join-Path $PSScriptRoot 'brush_keys.py'
+        $parameters=@($src,$target)
+        if ($BrushFiles) {
+            $helper=Join-Path $PSScriptRoot 'brush_files.py'
+            $parameters=@($target, [Environment]::GetFolderPath('DesktopDirectory'))
+        }
         if (Get-Command py.exe -ErrorAction SilentlyContinue) {
-            & py.exe -3 -X utf8 $helper $src $target
+            & py.exe -3 -X utf8 $helper @parameters
         } elseif (Get-Command python.exe -ErrorAction SilentlyContinue) {
-            & python.exe -X utf8 $helper $src $target
+            & python.exe -X utf8 $helper @parameters
         } else { throw '仅笔刷快捷键模式需要 Python 3.10 或更新版本。' }
         exit $LASTEXITCODE
     }

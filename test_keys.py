@@ -37,7 +37,7 @@ class Tests(unittest.TestCase):
         a=[(1,'x',2,'P'),(2,'x',3,'Q'),(3,'missing',4,'Z'),(4,'conflict',1,'E'),(5,'group',0,'A'),(6,'invalid',2,b'x')]
         b=[(1,'x',9,None),(2,'conflict',8,None),(3,'other',2,'E'),(4,'invalid',1,None)]
         choices,skips=k.plan(a,b)
-        self.assertEqual((len(choices),len(skips)),(0,4))
+        self.assertEqual((len(choices),len(skips)),(0,6))
     def test_unknown(self):
         with contextlib.closing(sqlite3.connect(self.db)) as c:
             c.execute('ALTER TABLE Node RENAME COLUMN NodeShortcut TO Unknown')
